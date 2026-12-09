@@ -60,3 +60,9 @@ COURSE_NAMES = {
 
 def course_label(code):
     return COURSE_NAMES.get(code, str(code))
+
+def feature_sets(df):
+    """Набор А - только данные при зачислении, набор Б - все признаки."""
+    all_features = [c for c in df.columns if c not in ("Target", "dropout")]
+    features_a = [c for c in all_features if not c.startswith("Curricular units")]
+    return {"А: данные при зачислении": features_a, "Б: все признаки": all_features}
