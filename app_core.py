@@ -29,3 +29,17 @@ def read_csv_any(source):
         if df.shape[1] > 1:
             return prepare(df)
     raise ValueError("Не удалось определить разделитель в CSV-файле.")
+
+URL = "https://archive.ics.uci.edu/static/public/697/data.csv"
+RANDOM_STATE = 42
+
+
+def load_dataset():
+    """Датасет UCI: по ссылке, при неудаче - локальный файл data.csv."""
+    try:
+        return read_csv_any(URL)
+    except Exception:
+        local = find_file("data.csv", os.path.join("data", "data.csv"))
+        if local is None:
+            raise
+        return read_csv_any(local)
