@@ -6,6 +6,7 @@ import joblib
 import numpy as np
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.model_selection import train_test_split
+from sklearn.calibration import CalibratedClassifierCV
 
 
 def find_file(*candidates):
@@ -73,13 +74,14 @@ def feature_sets(df):
     return {"А: данные при зачислении": features_a, "Б: все признаки": all_features}
 
 def train_model(df, features, n_estimators=300, learning_rate=0.05, max_depth=3,
-                threshold=0.5, test_size=0.2):
-    """Обучает градиентный бустинг; возвращает (bundle, тестовая часть, прогноз)."""
+                calibrate=True, threshold=0.5, test_size=0.2):
+    """Обучает градиентный бустинг с опциональной калибровкой вероятностей."""
     train_idx, test_idx = train_test_split(
         df.index, test_size=test_size, stratify=df["dropout"], random_state=RANDOM_STATE)
-    model = GradientBoostingClassifier(
+    base = GradientBoostingClassifier(
         n_estimators=n_estimators, learning_rate=learning_rate,
         max_depth=max_depth, random_state=RANDOM_STATE)
+    model = CalibratedClassifierCV(base, method="isotonic", cv=5) if calibrate else base
     model.fit(df.loc[train_idx, features], df.loc[train_idx, "dropout"])
     test_df = df.loc[test_idx]
     proba = model.predict_proba(test_df[features])[:, 1]
