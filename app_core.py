@@ -71,3 +71,17 @@ def feature_sets(df):
     all_features = [c for c in df.columns if c not in ("Target", "dropout")]
     features_a = [c for c in all_features if not c.startswith("Curricular units")]
     return {"А: данные при зачислении": features_a, "Б: все признаки": all_features}
+
+def train_model(df, features, n_estimators=300, learning_rate=0.05, max_depth=3,
+                threshold=0.5, test_size=0.2):
+    """Обучает градиентный бустинг; возвращает (bundle, тестовая часть, прогноз)."""
+    train_idx, test_idx = train_test_split(
+        df.index, test_size=test_size, stratify=df["dropout"], random_state=RANDOM_STATE)
+    model = GradientBoostingClassifier(
+        n_estimators=n_estimators, learning_rate=learning_rate,
+        max_depth=max_depth, random_state=RANDOM_STATE)
+    model.fit(df.loc[train_idx, features], df.loc[train_idx, "dropout"])
+    test_df = df.loc[test_idx]
+    proba = model.predict_proba(test_df[features])[:, 1]
+    bundle = {"model": model, "features": features, "threshold": float(threshold)}
+    return bundle, test_df, proba
