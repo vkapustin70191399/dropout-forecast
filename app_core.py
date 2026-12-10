@@ -87,3 +87,31 @@ def train_model(df, features, n_estimators=300, learning_rate=0.05, max_depth=3,
     proba = model.predict_proba(test_df[features])[:, 1]
     bundle = {"model": model, "features": features, "threshold": float(threshold)}
     return bundle, test_df, proba
+
+def predict_proba(bundle, df):
+    """Вероятность отчисления для каждого студента. Проверяет наличие столбцов."""
+    def clean(name):
+        return str(name).replace("\ufeff", "").strip()
+
+    available = {clean(c): c for c in df.columns}
+    missing = [f for f in bundle["features"] if clean(f) not in available]
+    if missing:
+        names = [clean(m) for m in missing]
+        raise ValueError("В файле не хватает столбцов: " + ", ".join(names[:8])
+                         + (" и др." if len(names) > 8 else ""))
+    X = df[[available[clean(f)] for f in bundle["features"]]].copy()
+    X.columns = bundle["features"]
+    return bundle["model"].predict_proba(X)[:, 1]
+
+
+def forecast_table(df, proba):
+    """Таблица по направлениям: число студентов, прогноз и (если есть) факт."""
+    t = pd.DataFrame({"Course": df["Course"].values, "Прогноз": np.asarray(proba)})
+    if "dropout" in df.columns:
+        t["Факт"] = df["dropout"].values
+    out = t.groupby("Course").sum()
+    out["Студентов"] = t.groupby("Course").size()
+    out.index = [course_label(c) for c in out.index]
+    out.index.name = "Направление"
+    cols = ["Студентов"] + (["Факт"] if "Факт" in out.columns else []) + ["Прогноз"]
+    return out[cols].round(1)
