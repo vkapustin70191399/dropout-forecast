@@ -7,6 +7,8 @@ import numpy as np
 from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.model_selection import train_test_split
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.metrics import (accuracy_score, f1_score, mean_absolute_error,
+                             roc_auc_score)
 
 
 def find_file(*candidates):
@@ -86,7 +88,7 @@ def train_model(df, features, n_estimators=300, learning_rate=0.05, max_depth=3,
     test_df = df.loc[test_idx]
     proba = model.predict_proba(test_df[features])[:, 1]
     bundle = {"model": model, "features": features, "threshold": float(threshold)}
-    return bundle, test_df, proba
+    return bundle, evaluate(test_df, proba, threshold), test_df, proba
 
 def predict_proba(bundle, df):
     """Вероятность отчисления для каждого студента. Проверяет наличие столбцов."""
@@ -115,3 +117,25 @@ def forecast_table(df, proba):
     out.index.name = "Направление"
     cols = ["Студентов"] + (["Факт"] if "Факт" in out.columns else []) + ["Прогноз"]
     return out[cols].round(1)
+
+def evaluate(df, proba, threshold):
+    """Метрики качества (только если в данных есть фактический статус Target)."""
+    if "dropout" not in df.columns:
+        return None
+    y = df["dropout"].values
+    pred = (np.asarray(proba) >= threshold).astype(int)
+    table = forecast_table(df, proba)
+    return {"Accuracy": accuracy_score(y, pred), "F1": f1_score(y, pred),
+            "ROC-AUC": roc_auc_score(y, proba),
+            "Факт, чел.": int(y.sum()), "Прогноз, чел.": float(np.sum(proba)),
+            "MAE по направлениям, чел.": mean_absolute_error(table["Факт"], table["Прогноз"])}
+
+
+def risk_list(df, proba, top=20):
+    """Студенты с наибольшей вероятностью отчисления."""
+    r = pd.DataFrame({"Направление": df["Course"].map(course_label).values,
+                      "Вероятность отчисления, %": (np.asarray(proba) * 100).round(1)},
+                     index=df.index)
+    if "dropout" in df.columns:
+        r["Фактически отчислен"] = np.where(df["dropout"] == 1, "да", "нет")
+    return r.sort_values("Вероятность отчисления, %", ascending=False).head(top)
