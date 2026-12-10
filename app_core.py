@@ -90,21 +90,21 @@ def train_model(df, features, n_estimators=300, learning_rate=0.05, max_depth=3,
     bundle = {"model": model, "features": features, "threshold": float(threshold)}
     return bundle, evaluate(test_df, proba, threshold), test_df, proba
 
+def _clean_column_name(name):
+    """Убирает BOM и пробелы из названия столбца."""
+    return str(name).replace("\ufeff", "").strip()
+
 def predict_proba(bundle, df):
     """Вероятность отчисления для каждого студента. Проверяет наличие столбцов."""
-    def clean(name):
-        return str(name).replace("\ufeff", "").strip()
-
-    available = {clean(c): c for c in df.columns}
-    missing = [f for f in bundle["features"] if clean(f) not in available]
+    available = {_clean_column_name(c): c for c in df.columns}
+    missing = [f for f in bundle["features"] if _clean_column_name(f) not in available]
     if missing:
-        names = [clean(m) for m in missing]
+        names = [_clean_column_name(m) for m in missing]
         raise ValueError("В файле не хватает столбцов: " + ", ".join(names[:8])
                          + (" и др." if len(names) > 8 else ""))
-    X = df[[available[clean(f)] for f in bundle["features"]]].copy()
+    X = df[[available[_clean_column_name(f)] for f in bundle["features"]]].copy()
     X.columns = bundle["features"]
     return bundle["model"].predict_proba(X)[:, 1]
-
 
 def forecast_table(df, proba):
     """Таблица по направлениям: число студентов, прогноз и (если есть) факт."""
