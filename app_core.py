@@ -1,14 +1,13 @@
 import os
 
-import pandas as pd
-
 import joblib
 import numpy as np
-from sklearn.ensemble import GradientBoostingClassifier
-from sklearn.model_selection import train_test_split
+import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import GradientBoostingClassifier
 from sklearn.metrics import (accuracy_score, f1_score, mean_absolute_error,
                              roc_auc_score)
+from sklearn.model_selection import train_test_split
 
 
 def find_file(*candidates):
@@ -69,11 +68,13 @@ COURSE_NAMES = {
 def course_label(code):
     return COURSE_NAMES.get(code, str(code))
 
+
 def feature_sets(df):
     """Набор А - только данные при зачислении, набор Б - все признаки."""
     all_features = [c for c in df.columns if c not in ("Target", "dropout")]
     features_a = [c for c in all_features if not c.startswith("Curricular units")]
     return {"А: данные при зачислении": features_a, "Б: все признаки": all_features}
+
 
 def train_model(df, features, n_estimators=300, learning_rate=0.05, max_depth=3,
                 calibrate=True, threshold=0.5, test_size=0.2):
@@ -90,9 +91,11 @@ def train_model(df, features, n_estimators=300, learning_rate=0.05, max_depth=3,
     bundle = {"model": model, "features": features, "threshold": float(threshold)}
     return bundle, evaluate(test_df, proba, threshold), test_df, proba
 
+
 def _clean_column_name(name):
     """Убирает BOM и пробелы из названия столбца."""
     return str(name).replace("\ufeff", "").strip()
+
 
 def predict_proba(bundle, df):
     """Вероятность отчисления для каждого студента. Проверяет наличие столбцов."""
@@ -106,6 +109,7 @@ def predict_proba(bundle, df):
     X.columns = bundle["features"]
     return bundle["model"].predict_proba(X)[:, 1]
 
+
 def forecast_table(df, proba):
     """Таблица по направлениям: число студентов, прогноз и (если есть) факт."""
     t = pd.DataFrame({"Course": df["Course"].values, "Прогноз": np.asarray(proba)})
@@ -117,6 +121,7 @@ def forecast_table(df, proba):
     out.index.name = "Направление"
     cols = ["Студентов"] + (["Факт"] if "Факт" in out.columns else []) + ["Прогноз"]
     return out[cols].round(1)
+
 
 def evaluate(df, proba, threshold):
     """Метрики качества (только если в данных есть фактический статус Target)."""
@@ -139,6 +144,7 @@ def risk_list(df, proba, top=20):
     if "dropout" in df.columns:
         r["Фактически отчислен"] = np.where(df["dropout"] == 1, "да", "нет")
     return r.sort_values("Вероятность отчисления, %", ascending=False).head(top)
+
 
 def load_bundle(path):
     """Загружает сохраненную модель: словарь {model, features, threshold}."""
