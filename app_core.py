@@ -139,3 +139,12 @@ def risk_list(df, proba, top=20):
     if "dropout" in df.columns:
         r["Фактически отчислен"] = np.where(df["dropout"] == 1, "да", "нет")
     return r.sort_values("Вероятность отчисления, %", ascending=False).head(top)
+
+def load_bundle(path):
+    """Загружает сохраненную модель: словарь {model, features, threshold}."""
+    return joblib.load(path)
+
+
+def save_bundle(bundle, path):
+    """Сохраняет модель (словарь {model, features, threshold}) в joblib-файл."""
+    joblib.dump(bundle, path)
