@@ -61,12 +61,77 @@ def load_data():
     return data
 
 
+def analyze(df, path):
+    """Первичный анализ: доля отчисленных по направлениям + график и csv."""
+    print("Размер таблицы:", df.shape)
+    print(df["Target"].value_counts())
+    print(df.isna().sum().sum(), "пропусков;", df.duplicated().sum(), "дубликатов")
+
+    share = df.groupby("Course")["dropout"].agg(["mean", "count"])
+    share.index = share.index.map(lambda c: COURSE_NAMES.get(c, str(c)))
+    share = share.rename(columns={"mean": "Доля отчисленных", "count": "Число студентов"})
+    print(share.sort_values("Доля отчисленных", ascending=False).round(3))
+    share.sort_values("Доля отчисленных", ascending=False).round(3).to_csv(
+        path("share_by_course.csv"), encoding="utf-8-sig")
+
+    ax = share["Доля отчисленных"].sort_values().plot(kind="barh", figsize=(9, 6))
+    ax.set_xlabel("Доля отчисленных")
+    ax.set_ylabel("Направление обучения")
+    ax.set_title("Доля отчисленных по направлениям")
+    plt.tight_layout()
+    plt.savefig(path("fig_dropout_by_course.png"), dpi=200)
+    plt.close()
+
+
+def split_and_helpers(df, path):
+    """Разбиение 80/20, сохранение выборок и вспомогательные метрики."""
+    print("\n[2/8] Разбиение на обучающую и тестовую выборки")
+    train_idx, test_idx = train_test_split(
+        df.index, test_size=0.2, stratify=df["dropout"], random_state=RANDOM_STATE)
+    y_train, y_test = df.loc[train_idx, "dropout"], df.loc[test_idx, "dropout"]
+    test_df = df.loc[test_idx]
+    df.loc[train_idx].drop(columns=["dropout"]).to_csv(
+        path("train_data.csv"), index=False, encoding="utf-8-sig")
+    df.loc[test_idx].drop(columns=["dropout"]).to_csv(
+        path("test_data.csv"), index=False, encoding="utf-8-sig")
+    print("Обучающая:", len(train_idx), "| тестовая:", len(test_idx))
+
+    def course_mae(proba):
+        """MAE прогноза количества отчисленных по направлениям (в людях)."""
+        t = pd.DataFrame({"course": test_df["Course"].values,
+                          "fact": y_test.values,
+                          "prognoz": np.asarray(proba)}).groupby("course").sum()
+        return mean_absolute_error(t["fact"], t["prognoz"])
+
+    def test_metrics(proba, thr=0.5):
+        """Набор метрик на тестовой выборке."""
+        pred = (np.asarray(proba) >= thr).astype(int)
+        return {"Accuracy": accuracy_score(y_test, pred), "F1": f1_score(y_test, pred),
+                "ROC-AUC": roc_auc_score(y_test, proba),
+                "Факт, чел.": int(y_test.sum()),
+                "Прогноз, чел.": round(float(np.sum(proba)), 1),
+                "MAE по направлениям": course_mae(proba)}
+
+    return train_idx, test_idx, y_train, y_test, test_df, course_mae, test_metrics
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
+    path = lambda name: os.path.join(OUT_DIR, name)
+
     print("Версии библиотек (для requirements.txt):")
     print("  pandas", pd.__version__, "| numpy", np.__version__,
           "| scikit-learn", sklearn.__version__, "| matplotlib", matplotlib.__version__,
           "| joblib", joblib.__version__)
+
+    print("\n[1/8] Загрузка данных и первичный анализ")
+    df = load_data()
+    df["dropout"] = (df["Target"] == "Dropout").astype(int)
+    analyze(df, path)
+
+    print("\n[2/8] Разбиение на обучающую и тестовую выборки")
+    (train_idx, test_idx, y_train, y_test,
+     test_df, course_mae, test_metrics) = split_and_helpers(df, path)
 
 
 if __name__ == "__main__":
