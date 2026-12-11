@@ -115,6 +115,45 @@ def split_and_helpers(df, path):
     return train_idx, test_idx, y_train, y_test, test_df, course_mae, test_metrics
 
 
+def compare_baseline_models(df, train_idx, test_idx, y_train, y_test, test_df,
+                            course_mae, test_metrics, path):
+    """Baseline (доля по направлению) + три базовые модели на наборах А и Б."""
+    print("\n[3/8] Baseline и базовые модели")
+    all_features = [c for c in df.columns if c not in ("Target", "dropout")]
+    features_a = [c for c in all_features if not c.startswith("Curricular units")]
+    features_b = all_features
+    print("Признаков в наборе А:", len(features_a), "| в наборе Б:", len(features_b))
+    sets = {"А": features_a, "Б": features_b}
+
+    rate_by_course = df.loc[train_idx].groupby("Course")["dropout"].mean()
+    base_proba = test_df["Course"].map(rate_by_course).fillna(y_train.mean())
+    base_row = {"Набор признаков": "-", "Модель": "Baseline (доля по направлению)"}
+    base_row.update(test_metrics(base_proba.values))
+    print("Baseline: MAE по направлениям =", round(course_mae(base_proba), 3),
+          "| прогноз всего =", round(base_proba.sum(), 1), "| факт =", int(y_test.sum()))
+
+    models = {
+        "Логистическая регрессия": make_pipeline(
+            StandardScaler(), LogisticRegression(max_iter=2000)),
+        "Случайный лес": RandomForestClassifier(
+            n_estimators=300, random_state=RANDOM_STATE),
+        "Градиентный бустинг": GradientBoostingClassifier(random_state=RANDOM_STATE),
+    }
+
+    rows = [base_row]
+    for set_name, feats in sets.items():
+        for name, model in models.items():
+            m = clone(model).fit(df.loc[train_idx, feats], y_train)
+            proba = m.predict_proba(df.loc[test_idx, feats])[:, 1]
+            row = {"Набор признаков": set_name, "Модель": name}
+            row.update(test_metrics(proba))
+            rows.append(row)
+    res_base = pd.DataFrame(rows).round(3)
+    print(res_base.to_string(index=False))
+    res_base.to_csv(path("results_baseline_models.csv"), index=False, encoding="utf-8-sig")
+    return sets, models, base_proba
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -132,6 +171,9 @@ def main():
     print("\n[2/8] Разбиение на обучающую и тестовую выборки")
     (train_idx, test_idx, y_train, y_test,
      test_df, course_mae, test_metrics) = split_and_helpers(df, path)
+
+    sets, models, base_proba = compare_baseline_models(
+        df, train_idx, test_idx, y_train, y_test, test_df, course_mae, test_metrics, path)
 
 
 if __name__ == "__main__":
