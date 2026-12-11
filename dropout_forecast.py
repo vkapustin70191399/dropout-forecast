@@ -154,6 +154,26 @@ def compare_baseline_models(df, train_idx, test_idx, y_train, y_test, test_df,
     return sets, models, base_proba
 
 
+def cross_validation(df, train_idx, y_train, sets, models, path):
+    """Кросс-валидация базовых моделей (5 блоков)."""
+    print("\n[4/8] Кросс-валидация базовых моделей (5 блоков)")
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
+    cv_rows = []
+    for set_name, feats in sets.items():
+        for name, model in models.items():
+            r = cross_validate(clone(model), df.loc[train_idx, feats], y_train, cv=cv,
+                               scoring=["accuracy", "f1", "roc_auc"])
+            cv_rows.append({
+                "Набор": set_name, "Модель": name,
+                "Accuracy": f"{r['test_accuracy'].mean():.3f} ± {r['test_accuracy'].std():.3f}",
+                "F1": f"{r['test_f1'].mean():.3f} ± {r['test_f1'].std():.3f}",
+                "ROC-AUC": f"{r['test_roc_auc'].mean():.3f} ± {r['test_roc_auc'].std():.3f}"})
+    res_cv = pd.DataFrame(cv_rows)
+    print(res_cv.to_string(index=False))
+    res_cv.to_csv(path("results_cross_validation.csv"), index=False, encoding="utf-8-sig")
+    return cv
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -175,6 +195,11 @@ def main():
     sets, models, base_proba = compare_baseline_models(
         df, train_idx, test_idx, y_train, y_test, test_df, course_mae, test_metrics, path)
 
+    cv = cross_validation(df, train_idx, y_train, sets, models, path)
+
+
+if __name__ == "__main__":
+    main()
 
 if __name__ == "__main__":
     main()
