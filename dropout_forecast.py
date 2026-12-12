@@ -271,6 +271,16 @@ def forecast_by_course(test_df, y_test, cal_model, best_thr, base_proba, path):
     return final_proba, final_pred
 
 
+def plot_confusion_matrix(y_test, final_pred, path):
+    """Матрица ошибок на тестовой выборке."""
+    print("\n[8/8] Рисунки и сохранение модели")
+    ConfusionMatrixDisplay.from_predictions(
+        y_test, final_pred, display_labels=["Не отчислен", "Отчислен"])
+    plt.title("Матрица ошибок на тестовой выборке")
+    plt.savefig(path("fig_confusion_matrix.png"), dpi=200)
+    plt.close()
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -302,6 +312,8 @@ def main():
 
     final_proba, final_pred = forecast_by_course(
         test_df, y_test, cal_model, best_thr, base_proba, path)
+
+    plot_confusion_matrix(y_test, final_pred, path)
 
 
 if __name__ == "__main__":
