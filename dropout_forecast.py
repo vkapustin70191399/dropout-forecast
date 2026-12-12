@@ -289,6 +289,18 @@ def plot_roc_curve(y_test, final_proba, path):
     plt.close()
 
 
+def plot_feature_importance(best_model, features_b, path):
+    """Топ-15 важных признаков."""
+    imp = pd.Series(best_model.feature_importances_,
+                    index=features_b).sort_values().tail(15)
+    imp.plot(kind="barh", figsize=(9, 6))
+    plt.xlabel("Важность признака")
+    plt.title("Важность признаков (топ-15)")
+    plt.tight_layout()
+    plt.savefig(path("fig_feature_importance.png"), dpi=200)
+    plt.close()
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -323,6 +335,7 @@ def main():
 
     plot_confusion_matrix(y_test, final_pred, path)
     plot_roc_curve(y_test, final_proba, path)
+    plot_feature_importance(best_model, sets["Б"], path)
 
 
 if __name__ == "__main__":
