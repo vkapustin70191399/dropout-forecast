@@ -174,6 +174,45 @@ def cross_validation(df, train_idx, y_train, sets, models, path):
     return cv
 
 
+def tune_hyperparameters(df, train_idx, y_train, test_idx, sets, cv, test_metrics, path):
+    """RandomizedSearchCV для набора Б + оценка подобранных моделей."""
+    print("\n[5/8] Подбор гиперпараметров (набор Б, градиентный бустинг), это самый долгий этап")
+    features_b = sets["Б"]
+    rs = RandomizedSearchCV(
+        GradientBoostingClassifier(random_state=RANDOM_STATE),
+        {"n_estimators": randint(100, 500), "learning_rate": loguniform(0.01, 0.3),
+         "max_depth": randint(2, 6), "subsample": uniform(0.6, 0.4)},
+        n_iter=N_ITER, cv=cv, scoring="roc_auc", random_state=RANDOM_STATE, n_jobs=-1)
+    rs.fit(df.loc[train_idx, features_b], y_train)
+    best_params_b = {k: (round(float(v), 5) if isinstance(v, (float, np.floating)) else int(v))
+                     for k, v in rs.best_params_.items()}
+    print("Лучшие параметры (набор Б):", best_params_b)
+    print("ROC-AUC в кросс-валидации:", round(rs.best_score_, 3))
+
+    tuned = {
+        ("А", "Градиентный бустинг (подобр.)"): GradientBoostingClassifier(
+            random_state=RANDOM_STATE, **GB_A_PARAMS),
+        ("А", "Случайный лес (подобр.)"): RandomForestClassifier(
+            random_state=RANDOM_STATE, **RF_A_PARAMS),
+        ("Б", "Градиентный бустинг (подобр.)"): clone(rs.best_estimator_),
+    }
+    tuned_rows = []
+    for (set_name, name), model in tuned.items():
+        feats = sets[set_name]
+        r = cross_validate(clone(model), df.loc[train_idx, feats], y_train, cv=cv,
+                           scoring=["accuracy", "f1", "roc_auc"])
+        m = clone(model).fit(df.loc[train_idx, feats], y_train)
+        proba = m.predict_proba(df.loc[test_idx, feats])[:, 1]
+        row = {"Набор": set_name, "Модель": name,
+               "CV ROC-AUC": f"{r['test_roc_auc'].mean():.3f} ± {r['test_roc_auc'].std():.3f}"}
+        row.update(test_metrics(proba))
+        tuned_rows.append(row)
+    res_tuned = pd.DataFrame(tuned_rows).round(3)
+    print(res_tuned.to_string(index=False))
+    res_tuned.to_csv(path("results_tuned_models.csv"), index=False, encoding="utf-8-sig")
+    return tuned, best_params_b
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -197,9 +236,9 @@ def main():
 
     cv = cross_validation(df, train_idx, y_train, sets, models, path)
 
+    tuned, best_params_b = tune_hyperparameters(
+        df, train_idx, y_train, test_idx, sets, cv, test_metrics, path)
 
-if __name__ == "__main__":
-    main()
 
 if __name__ == "__main__":
     main()
