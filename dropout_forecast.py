@@ -301,6 +301,14 @@ def plot_feature_importance(best_model, features_b, path):
     plt.close()
 
 
+def save_model(cal_model, features_b, best_thr, path):
+    """Сохраняет модель с признаками и порогом в results/model.joblib."""
+    joblib.dump({"model": cal_model, "features": features_b, "threshold": best_thr},
+                path("model.joblib"))
+    print("Модель сохранена:", path("model.joblib"))
+    print("\nГОТОВО. Все файлы лежат в папке:", os.path.abspath(OUT_DIR))
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -336,6 +344,7 @@ def main():
     plot_confusion_matrix(y_test, final_pred, path)
     plot_roc_curve(y_test, final_proba, path)
     plot_feature_importance(best_model, sets["Б"], path)
+    save_model(cal_model, sets["Б"], best_thr, path)
 
 
 if __name__ == "__main__":
