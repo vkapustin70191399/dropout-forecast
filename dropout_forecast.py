@@ -281,6 +281,14 @@ def plot_confusion_matrix(y_test, final_pred, path):
     plt.close()
 
 
+def plot_roc_curve(y_test, final_proba, path):
+    """ROC-кривая на тестовой выборке."""
+    RocCurveDisplay.from_predictions(y_test, final_proba)
+    plt.title("ROC-кривая на тестовой выборке")
+    plt.savefig(path("fig_roc.png"), dpi=200)
+    plt.close()
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -314,6 +322,7 @@ def main():
         test_df, y_test, cal_model, best_thr, base_proba, path)
 
     plot_confusion_matrix(y_test, final_pred, path)
+    plot_roc_curve(y_test, final_proba, path)
 
 
 if __name__ == "__main__":
