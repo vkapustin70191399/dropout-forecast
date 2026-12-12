@@ -309,6 +309,14 @@ def save_model(cal_model, features_b, best_thr, path):
     print("\nГОТОВО. Все файлы лежат в папке:", os.path.abspath(OUT_DIR))
 
 
+def save_hyperparameters(best_params_b, path):
+    """Текстовый отчёт с параметрами всех подобранных моделей."""
+    with open(path("hyperparams.txt"), "w", encoding="utf-8") as f:
+        f.write("Набор Б, градиентный бустинг: " + str(best_params_b) + "\n")
+        f.write("Набор А, градиентный бустинг: " + str(GB_A_PARAMS) + "\n")
+        f.write("Набор А, случайный лес: " + str(RF_A_PARAMS) + "\n")
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -334,6 +342,8 @@ def main():
 
     tuned, best_params_b = tune_hyperparameters(
         df, train_idx, y_train, test_idx, sets, cv, test_metrics, path)
+
+    save_hyperparameters(best_params_b, path)
 
     best_model, cal_model, best_thr = improve_model(
         df, train_idx, y_train, test_idx, sets, tuned, cv, test_metrics, path)
