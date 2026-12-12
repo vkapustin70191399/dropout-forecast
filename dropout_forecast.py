@@ -318,6 +318,7 @@ def save_hyperparameters(best_params_b, path):
 
 
 def main():
+    """Полный конвейер: загрузка, анализ, модели, улучшение, прогноз, сохранение."""
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
 
