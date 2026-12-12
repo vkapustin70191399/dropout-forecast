@@ -213,6 +213,37 @@ def tune_hyperparameters(df, train_idx, y_train, test_idx, sets, cv, test_metric
     return tuned, best_params_b
 
 
+def improve_model(df, train_idx, y_train, test_idx, sets, tuned, cv, test_metrics, path):
+    """Калибровка вероятностей + подбор порога по F1 на out-of-fold."""
+    print("\n[6/8] Улучшение: калибровка вероятностей и подбор порога")
+    features_b = sets["Б"]
+    best_model = clone(tuned[("Б", "Градиентный бустинг (подобр.)")])
+    Xtr, Xte = df.loc[train_idx, features_b], df.loc[test_idx, features_b]
+    best_model.fit(Xtr, y_train)
+
+    cal_model = CalibratedClassifierCV(clone(best_model), method="isotonic", cv=5)
+    cal_model.fit(Xtr, y_train)
+
+    oof = cross_val_predict(clone(cal_model), Xtr, y_train, cv=cv,
+                            method="predict_proba")[:, 1]
+    thresholds = np.arange(0.2, 0.71, 0.01)
+    best_thr = float(thresholds[np.argmax([f1_score(y_train, oof >= t) for t in thresholds])])
+    print("Оптимальный порог:", round(best_thr, 2))
+
+    improve_rows = []
+    for label, m, thr in (("До улучшения", best_model, 0.5),
+                          ("После калибровки", cal_model, 0.5),
+                          ("Калибровка + порог", cal_model, best_thr)):
+        p = m.predict_proba(Xte)[:, 1]
+        row = {"Вариант": label, "Порог": round(thr, 2)}
+        row.update(test_metrics(p, thr))
+        improve_rows.append(row)
+    res_improve = pd.DataFrame(improve_rows).round(3)
+    print(res_improve.to_string(index=False))
+    res_improve.to_csv(path("results_improvement.csv"), index=False, encoding="utf-8-sig")
+    return best_model, cal_model, best_thr
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -238,6 +269,9 @@ def main():
 
     tuned, best_params_b = tune_hyperparameters(
         df, train_idx, y_train, test_idx, sets, cv, test_metrics, path)
+
+    best_model, cal_model, best_thr = improve_model(
+        df, train_idx, y_train, test_idx, sets, tuned, cv, test_metrics, path)
 
 
 if __name__ == "__main__":
