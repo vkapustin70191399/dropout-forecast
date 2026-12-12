@@ -360,3 +360,22 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+# -----------------------------------------------------------------------------
+# Что сохраняется в results/:
+#   share_by_course.csv            — доля отчисленных по направлениям
+#   fig_dropout_by_course.png      — график доли отчисленных
+#   train_data.csv, test_data.csv  — обучающая и тестовая выборки
+#   results_baseline_models.csv    — сравнение базовых моделей
+#   results_cross_validation.csv   — кросс-валидация
+#   results_tuned_models.csv       — модели с подобранными параметрами
+#   results_improvement.csv        — эффект калибровки и порога
+#   forecast_by_course.csv         — прогноз по направлениям
+#   fig_forecast_by_course.png     — график «факт vs прогноз»
+#   fig_confusion_matrix.png       — матрица ошибок
+#   fig_roc.png                    — ROC-кривая
+#   fig_feature_importance.png     — важность признаков
+#   hyperparams.txt                — параметры подобранных моделей
+#   model.joblib                   — обученная модель (model + features + threshold)
+# -----------------------------------------------------------------------------
