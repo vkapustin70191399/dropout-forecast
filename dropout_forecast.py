@@ -244,6 +244,33 @@ def improve_model(df, train_idx, y_train, test_idx, sets, tuned, cv, test_metric
     return best_model, cal_model, best_thr
 
 
+def forecast_by_course(test_df, y_test, cal_model, best_thr, base_proba, path):
+    """Таблица и график «факт vs прогноз» по направлениям."""
+    print("\n[7/8] Прогноз количества отчисленных по направлениям (тестовая выборка)")
+    final_proba = cal_model.predict_proba(
+        test_df[[c for c in test_df.columns if c not in ("Target", "dropout")]])[:, 1]
+    final_pred = (final_proba >= best_thr).astype(int)
+    by_course = pd.DataFrame({"course": test_df["Course"].values,
+                              "Факт": y_test.values,
+                              "Прогноз": final_proba,
+                              "Baseline": base_proba.values}).groupby("course").sum()
+    by_course["Студентов в тесте"] = test_df.groupby("Course").size()
+    by_course.index = by_course.index.map(lambda c: COURSE_NAMES.get(c, str(c)))
+    by_course = by_course.round(1)
+    print(by_course.to_string())
+    by_course.to_csv(path("forecast_by_course.csv"), encoding="utf-8-sig")
+
+    ax = by_course[["Факт", "Прогноз"]].plot(kind="bar", figsize=(11, 6))
+    ax.set_ylabel("Число отчисленных, чел.")
+    ax.set_xlabel("Направление обучения")
+    ax.set_title("Факт и прогноз количества отчисленных по направлениям (тест)")
+    plt.xticks(rotation=60, ha="right")
+    plt.tight_layout()
+    plt.savefig(path("fig_forecast_by_course.png"), dpi=200)
+    plt.close()
+    return final_proba, final_pred
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     path = lambda name: os.path.join(OUT_DIR, name)
@@ -272,6 +299,9 @@ def main():
 
     best_model, cal_model, best_thr = improve_model(
         df, train_idx, y_train, test_idx, sets, tuned, cv, test_metrics, path)
+
+    final_proba, final_pred = forecast_by_course(
+        test_df, y_test, cal_model, best_thr, base_proba, path)
 
 
 if __name__ == "__main__":
