@@ -69,3 +69,8 @@ results/              — результаты: графики, метрики, 
 - `results_cross_validation.csv` — кросс-валидация
 - `results_tuned_models.csv` — модели с подобранными параметрами
 - `results_improvement.csv` — эффект калибровки и порога
+
+
+---
+
+**Версия:** 1.0
