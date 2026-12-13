@@ -30,8 +30,20 @@ def run_app():
 
     st.set_page_config(page_title="Прогноз отчислений студентов", layout="wide")
 
-    # Поиск модели: сначала в корне, потом в results/
+    # ---------- Вспомогательные функции с кэшированием ----------
+    @st.cache_data(show_spinner=False)
+    def get_dataset():
+        return core.load_dataset()
+
+    @st.cache_resource(show_spinner=False)
+    def get_bundle(path):
+        return core.load_bundle(path)
+
+    def to_csv_bytes(frame):
+        return frame.to_csv(encoding="utf-8-sig").encode("utf-8-sig")
+
     model_path = core.find_file("model.joblib", os.path.join("results", "model.joblib"))
+    results_dir = "results" if os.path.isdir("results") else "."
 
     # ---------- Боковая панель ----------
     st.sidebar.title("О сервисе")
