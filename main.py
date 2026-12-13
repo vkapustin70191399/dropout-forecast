@@ -112,6 +112,25 @@ def run_app():
                 st.dataframe(table)
                 chart_cols = [c for c in ("Факт", "Прогноз") if c in table.columns]
                 st.bar_chart(table[chart_cols])
+
+                scores = core.evaluate(data, proba, thr)
+                if scores:
+                    st.subheader("Качество прогноза (по фактическим данным)")
+                    m1, m2, m3, m4 = st.columns(4)
+                    m1.metric("Accuracy", round(scores["Accuracy"], 3))
+                    m2.metric("F1", round(scores["F1"], 3))
+                    m3.metric("ROC-AUC", round(scores["ROC-AUC"], 3))
+                    m4.metric("MAE по направлениям, чел.",
+                              round(scores["MAE по направлениям, чел."], 2))
+
+                st.subheader("Студенты с наибольшим риском отчисления")
+                risk = core.risk_list(data, proba)
+                st.dataframe(risk)
+
+                st.download_button("Скачать прогноз по направлениям (CSV)",
+                                   to_csv_bytes(table), file_name="prognoz_po_napravleniyam.csv")
+                st.download_button("Скачать список студентов с риском (CSV)",
+                                   to_csv_bytes(risk), file_name="spisok_riska.csv")
             except Exception as err:
                 st.error("Ошибка: " + str(err))
 
