@@ -134,8 +134,37 @@ def run_app():
             except Exception as err:
                 st.error("Ошибка: " + str(err))
 
+    # =====================================================================
+    # Вкладка 2. Обучение модели
+    # =====================================================================
     with tab_train:
         st.header("Обучение модели градиентного бустинга")
+        src = st.radio("Данные для обучения",
+                       ["Датасет UCI (загрузка по ссылке)", "Свой CSV-файл (с столбцом Target)"])
+        train_file = None
+        if src.startswith("Свой"):
+            train_file = st.file_uploader("CSV для обучения", type=["csv"], key="train_file")
+
+        try:
+            if train_file is not None:
+                train_df = core.read_csv_any(train_file)
+            elif src.startswith("Датасет"):
+                train_df = get_dataset()
+            else:
+                train_df = None
+        except Exception as err:
+            train_df = None
+            st.error("Не удалось прочитать данные: " + str(err))
+
+        sets = core.feature_sets(train_df) if train_df is not None and "Target" in train_df.columns else None
+        set_name = st.selectbox("Набор признаков",
+                                list(sets.keys()) if sets else ["Б: все признаки"])
+        n_est = st.slider("Число деревьев (n_estimators)", 50, 600, 300)
+        lr = st.slider("Скорость обучения (learning_rate)", 0.01, 0.30, 0.05)
+        depth = st.slider("Глубина деревьев (max_depth)", 2, 6, 3)
+        calibrate = st.checkbox("Калибровать вероятности", value=True)
+        thr = st.slider("Порог классификации", 0.20, 0.70, 0.50)
+        test_size = st.slider("Доля тестовой выборки", 0.10, 0.40, 0.20)
 
     with tab_data:
         st.header("Исходные данные")
