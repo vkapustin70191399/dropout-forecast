@@ -56,6 +56,23 @@ def run_app():
                          "«Обучение модели» или положите файл рядом с main.py.")
 
     st.title("Прогнозирование количества отчисленных студентов")
+    tab_pred, tab_train, tab_data, tab_cmp, tab_about = st.tabs(
+        ["Прогноз", "Обучение модели", "Данные", "Сравнение моделей", "О системе"])
+
+    with tab_pred:
+        st.header("Прогноз количества отчисленных")
+
+    with tab_train:
+        st.header("Обучение модели градиентного бустинга")
+
+    with tab_data:
+        st.header("Исходные данные")
+
+    with tab_cmp:
+        st.header("Сравнение моделей")
+
+    with tab_about:
+        st.header("О системе")
 
 
 if _in_streamlit():
