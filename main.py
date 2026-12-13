@@ -98,7 +98,20 @@ def run_app():
                         raise ValueError("Файл test_data.csv не найден.")
                     data = core.read_csv_any(path)
 
-                st.info("Источник данных и модель выбраны. Прогноз будет реализован в следующем коммите.")
+                proba = core.predict_proba(bundle, data)
+                thr = bundle["threshold"]
+                table = core.forecast_table(data, proba)
+
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Студентов в выборке", len(data))
+                c2.metric("Прогноз числа отчисленных", round(float(proba.sum()), 1))
+                c3.metric("В группе риска (вероятность ≥ %.2f)" % thr,
+                          int((proba >= thr).sum()))
+
+                st.subheader("Прогноз по направлениям")
+                st.dataframe(table)
+                chart_cols = [c for c in ("Факт", "Прогноз") if c in table.columns]
+                st.bar_chart(table[chart_cols])
             except Exception as err:
                 st.error("Ошибка: " + str(err))
 
