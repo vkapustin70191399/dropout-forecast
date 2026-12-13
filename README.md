@@ -29,10 +29,16 @@ python main.py
 Структура проекта:
 
 main.py               — точка входа, Streamlit-интерфейс
+
 app_core.py           — ядро: загрузка данных, признаки, обучение, прогноз
+
 dropout_forecast.py   — скрипт обучения и генерации отчётов в results/
+
 requirements.txt      — зависимости
+
 results/              — результаты: графики, метрики, обученная модель
+
+
 
 Данные
 Датасет UCI Machine Learning Repository «Predict Students' Dropout and Academic Success»
