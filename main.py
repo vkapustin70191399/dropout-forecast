@@ -220,8 +220,33 @@ def run_app():
         except Exception as err:
             st.error("Не удалось загрузить данные: " + str(err))
 
+    # =====================================================================
+    # Вкладка 4. Сравнение моделей
+    # =====================================================================
     with tab_cmp:
         st.header("Сравнение моделей")
+        shown = False
+        for title, name in (("Базовые модели (тестовая выборка)", "results_baseline_models.csv"),
+                            ("Кросс-валидация (5 блоков)", "results_cross_validation.csv"),
+                            ("Модели с подобранными параметрами", "results_tuned_models.csv"),
+                            ("Улучшение: калибровка и порог", "results_improvement.csv")):
+            path = os.path.join(results_dir, name)
+            if os.path.exists(path):
+                st.subheader(title)
+                st.dataframe(pd.read_csv(path))
+                shown = True
+        for title, name in (("Факт и прогноз по направлениям", "fig_forecast_by_course.png"),
+                            ("Матрица ошибок", "fig_confusion_matrix.png"),
+                            ("ROC-кривая", "fig_roc.png"),
+                            ("Важность признаков", "fig_feature_importance.png")):
+            path = os.path.join(results_dir, name)
+            if os.path.exists(path):
+                st.subheader(title)
+                st.image(path)
+                shown = True
+        if not shown:
+            st.info("Файлы с результатами не найдены. Запустите dropout_forecast.py, "
+                    "он создаст папку results.")
 
     with tab_about:
         st.header("О системе")
