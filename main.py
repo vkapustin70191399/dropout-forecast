@@ -166,6 +166,38 @@ def run_app():
         thr = st.slider("Порог классификации", 0.20, 0.70, 0.50)
         test_size = st.slider("Доля тестовой выборки", 0.10, 0.40, 0.20)
 
+        if st.button("Обучить модель"):
+            if train_df is None or "dropout" not in train_df.columns:
+                st.error("Нужны данные со столбцом Target.")
+            else:
+                try:
+                    with st.spinner("Идет обучение, подождите..."):
+                        bundle, scores, test_df, proba = core.train_model(
+                            train_df, sets[set_name], n_est, lr, depth,
+                            calibrate, thr, test_size)
+                    st.session_state["bundle"] = bundle
+                    st.success("Модель обучена и доступна на вкладке «Прогноз».")
+                    m1, m2, m3, m4 = st.columns(4)
+                    m1.metric("Accuracy", round(scores["Accuracy"], 3))
+                    m2.metric("F1", round(scores["F1"], 3))
+                    m3.metric("ROC-AUC", round(scores["ROC-AUC"], 3))
+                    m4.metric("MAE по направлениям, чел.",
+                              round(scores["MAE по направлениям, чел."], 2))
+                    st.write("Факт: %d чел., прогноз: %.1f чел." %
+                             (scores["Факт, чел."], scores["Прогноз, чел."]))
+                    st.dataframe(core.forecast_table(test_df, proba))
+                except Exception as err:
+                    st.error("Ошибка обучения: " + str(err))
+
+        if "bundle" in st.session_state:
+            fname = st.text_input("Имя файла для сохранения", "model_new.joblib")
+            if st.button("Сохранить обученную модель"):
+                try:
+                    core.save_bundle(st.session_state["bundle"], fname)
+                    st.success("Модель сохранена в файл " + fname)
+                except Exception as err:
+                    st.error("Не удалось сохранить: " + str(err))
+
     with tab_data:
         st.header("Исходные данные")
 
