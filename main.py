@@ -95,7 +95,8 @@ def run_app():
                                           os.path.join("data", "test_data.csv"),
                                           "test_data.csv")
                     if path is None:
-                        raise ValueError("Файл test_data.csv не найден.")
+                        raise ValueError("Файл test_data.csv не найден. Запустите "
+                                         "dropout_forecast.py, чтобы создать его.")
                     data = core.read_csv_any(path)
 
                 proba = core.predict_proba(bundle, data)
