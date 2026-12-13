@@ -3,7 +3,7 @@
 # Тема ВКР: Прогнозирование количества отчисленных студентов
 #           с помощью методов машинного обучения
 #
-# Интеллектуальный сервис: веб-интерфейс на Streamlit .
+# Интеллектуальный сервис: веб-интерфейс на Streamlit.
 # Запуск:  python main.py      (или: streamlit run main.py)
 # =============================================================================
 
@@ -27,6 +27,21 @@ def _in_streamlit():
 
 def run_app():
     import streamlit as st
+
+    st.set_page_config(page_title="Прогноз отчислений студентов", layout="wide")
+
+    # Поиск модели: сначала в корне, потом в results/
+    model_path = core.find_file("model.joblib", os.path.join("results", "model.joblib"))
+
+    # ---------- Боковая панель ----------
+    st.sidebar.title("О сервисе")
+    st.sidebar.write("Прогноз количества отчисленных студентов "
+                     "методами машинного обучения.")
+    if model_path:
+        st.sidebar.success("Модель найдена: " + model_path)
+    else:
+        st.sidebar.error("Файл model.joblib не найден. Обучите модель на вкладке "
+                         "«Обучение модели» или положите файл рядом с main.py.")
 
     st.title("Прогнозирование количества отчисленных студентов")
 
