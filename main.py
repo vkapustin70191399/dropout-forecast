@@ -198,8 +198,27 @@ def run_app():
                 except Exception as err:
                     st.error("Не удалось сохранить: " + str(err))
 
+    # =====================================================================
+    # Вкладка 3. Данные
+    # =====================================================================
     with tab_data:
         st.header("Исходные данные")
+        try:
+            data = get_dataset()
+            c1, c2 = st.columns(2)
+            c1.metric("Студентов в датасете", len(data))
+            c2.metric("Признаков", data.shape[1] - 2)
+            st.subheader("Распределение статусов")
+            st.dataframe(data["Target"].value_counts().rename("Число студентов").to_frame())
+            st.subheader("Доля отчисленных по направлениям")
+            share = data.groupby("Course")["dropout"].agg(["mean", "count"])
+            share.index = [core.course_label(c) for c in share.index]
+            share.columns = ["Доля отчисленных", "Число студентов"]
+            share = share.sort_values("Доля отчисленных", ascending=False).round(3)
+            st.dataframe(share)
+            st.bar_chart(share["Доля отчисленных"])
+        except Exception as err:
+            st.error("Не удалось загрузить данные: " + str(err))
 
     with tab_cmp:
         st.header("Сравнение моделей")
