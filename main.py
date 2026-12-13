@@ -59,8 +59,48 @@ def run_app():
     tab_pred, tab_train, tab_data, tab_cmp, tab_about = st.tabs(
         ["Прогноз", "Обучение модели", "Данные", "Сравнение моделей", "О системе"])
 
+    # =====================================================================
+    # Вкладка 1. Прогноз
+    # =====================================================================
     with tab_pred:
         st.header("Прогноз количества отчисленных")
+        source = st.radio("Источник данных",
+                          ["Тестовая выборка из репозитория", "Загрузить CSV-файл"])
+        uploaded = None
+        if source == "Загрузить CSV-файл":
+            uploaded = st.file_uploader("CSV-файл со студентами", type=["csv"])
+            st.caption("Нужны те же столбцы, что в датасете UCI. Если есть столбец "
+                       "Target, дополнительно будут рассчитаны метрики качества.")
+
+        options = ["Итоговая модель (model.joblib)"]
+        if "bundle" in st.session_state:
+            options.append("Модель, обученная в этой сессии")
+        which = st.radio("Модель", options)
+
+        if st.button("Сделать прогноз"):
+            try:
+                if which.startswith("Модель, обученная"):
+                    bundle = st.session_state["bundle"]
+                elif model_path:
+                    bundle = get_bundle(model_path)
+                else:
+                    raise ValueError("Модель не найдена. Сначала обучите ее.")
+
+                if source == "Загрузить CSV-файл":
+                    if uploaded is None:
+                        raise ValueError("Загрузите CSV-файл.")
+                    data = core.read_csv_any(uploaded)
+                else:
+                    path = core.find_file(os.path.join("results", "test_data.csv"),
+                                          os.path.join("data", "test_data.csv"),
+                                          "test_data.csv")
+                    if path is None:
+                        raise ValueError("Файл test_data.csv не найден.")
+                    data = core.read_csv_any(path)
+
+                st.info("Источник данных и модель выбраны. Прогноз будет реализован в следующем коммите.")
+            except Exception as err:
+                st.error("Ошибка: " + str(err))
 
     with tab_train:
         st.header("Обучение модели градиентного бустинга")
