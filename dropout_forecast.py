@@ -1,13 +1,33 @@
+# -*- coding: utf-8 -*-
+# =============================================================================
+# Автор: Капустин Владимир Игоревич
+# Тема ВКР: Прогнозирование количества отчисленных студентов
+#           с помощью методов машинного обучения
+#
+# Что делает скрипт (запускать целиком, одним файлом):
+#   1. Загружает датасет UCI (id 697) по прямой ссылке
+#   2. Первичный анализ и график доли отчисленных по направлениям
+#   3. Разбиение 80/20, baseline, базовые модели (наборы признаков А и Б)
+#   4. Кросс-валидация базовых моделей
+#   5. Подбор гиперпараметров (набор Б) + подобранные ранее параметры набора А
+#   6. Улучшение модели: калибровка вероятностей и подбор порога
+#   7. Прогноз количества отчисленных по направлениям
+#   8. Сохранение модели, данных, таблиц и рисунков в папку results
+#
+# Все рисунки сохраняются в файлы, окна не открываются.
+# =============================================================================
+
 import os
 import warnings
 
-import joblib
-import matplotlib
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import matplotlib
+matplotlib.use("Agg")  # рисуем только в файлы, чтобы окна не блокировали программу
+import matplotlib.pyplot as plt
+import joblib
 import sklearn
-from scipy.stats import loguniform, randint, uniform
+from scipy.stats import randint, uniform, loguniform
 from sklearn.base import clone
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.ensemble import GradientBoostingClassifier, RandomForestClassifier
@@ -21,16 +41,16 @@ from sklearn.model_selection import (RandomizedSearchCV, StratifiedKFold,
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-matplotlib.use("Agg")  # рисуем только в файлы, окна не открываются
 warnings.filterwarnings("ignore")
 
 # ------------------------------- Настройки ------------------------------------
-URL = "https://archive.ics.uci.edu/static/public/697/data.csv"
-LOCAL_COPY = "data.csv"
-OUT_DIR = "results"
-RANDOM_STATE = 42
-N_ITER = int(os.environ.get("N_ITER", 15))
+URL = "https://archive.ics.uci.edu/static/public/697/data.csv"  # прямая ссылка
+LOCAL_COPY = "data.csv"          # запасной вариант: файл рядом со скриптом
+OUT_DIR = "results"              # сюда сохраняются все результаты
+RANDOM_STATE = 42                # фиксируем случайность для воспроизводимости
+N_ITER = int(os.environ.get("N_ITER", 15))  # число вариантов в случайном поиске
 
+# Названия направлений на русском (по описанию датасета)
 COURSE_NAMES = {
     33: "Технологии производства биотоплива", 171: "Анимация и мультимедийный дизайн",
     8014: "Социальная работа (вечернее)", 9003: "Агрономия",
@@ -57,16 +77,30 @@ def load_data():
     except Exception as err:
         print("Не удалось скачать по ссылке (", err, ")\nПробую файл", LOCAL_COPY)
         data = pd.read_csv(LOCAL_COPY, sep=None, engine="python")
-    data.columns = data.columns.str.strip()
+    data.columns = data.columns.str.strip()  # убираем пробелы и табуляции в названиях
     return data
 
 
-def analyze(df, path):
-    """Первичный анализ: доля отчисленных по направлениям + график и csv."""
+def main():
+    os.makedirs(OUT_DIR, exist_ok=True)
+    path = lambda name: os.path.join(OUT_DIR, name)  # путь к файлу результатов
+
+    print("Версии библиотек (для requirements.txt):")
+    print("  pandas", pd.__version__, "| numpy", np.__version__,
+          "| scikit-learn", sklearn.__version__, "| matplotlib", matplotlib.__version__,
+          "| joblib", joblib.__version__)
+
+    # ------------------------- 1. Загрузка и анализ -----------------------------
+    print("\n[1/8] Загрузка данных и первичный анализ")
+    df = load_data()
     print("Размер таблицы:", df.shape)
     print(df["Target"].value_counts())
     print(df.isna().sum().sum(), "пропусков;", df.duplicated().sum(), "дубликатов")
 
+    # Бинарная цель: 1 - отчислен (Dropout), 0 - не отчислен (Graduate/Enrolled)
+    df["dropout"] = (df["Target"] == "Dropout").astype(int)
+
+    # Доля и число отчисленных по направлениям
     share = df.groupby("Course")["dropout"].agg(["mean", "count"])
     share.index = share.index.map(lambda c: COURSE_NAMES.get(c, str(c)))
     share = share.rename(columns={"mean": "Доля отчисленных", "count": "Число студентов"})
@@ -82,9 +116,14 @@ def analyze(df, path):
     plt.savefig(path("fig_dropout_by_course.png"), dpi=200)
     plt.close()
 
+    # Наборы признаков: А - только данные при зачислении, Б - все признаки
+    all_features = [c for c in df.columns if c not in ("Target", "dropout")]
+    features_a = [c for c in all_features if not c.startswith("Curricular units")]
+    features_b = all_features
+    print("Признаков в наборе А:", len(features_a), "| в наборе Б:", len(features_b))
+    sets = {"А": features_a, "Б": features_b}
 
-def split_and_helpers(df, path):
-    """Разбиение 80/20, сохранение выборок и вспомогательные метрики."""
+    # ------------------------- 2. Разбиение 80/20 -------------------------------
     print("\n[2/8] Разбиение на обучающую и тестовую выборки")
     train_idx, test_idx = train_test_split(
         df.index, test_size=0.2, stratify=df["dropout"], random_state=RANDOM_STATE)
@@ -112,19 +151,9 @@ def split_and_helpers(df, path):
                 "Прогноз, чел.": round(float(np.sum(proba)), 1),
                 "MAE по направлениям": course_mae(proba)}
 
-    return train_idx, test_idx, y_train, y_test, test_df, course_mae, test_metrics
-
-
-def compare_baseline_models(df, train_idx, test_idx, y_train, y_test, test_df,
-                            course_mae, test_metrics, path):
-    """Baseline (доля по направлению) + три базовые модели на наборах А и Б."""
+    # ------------------------- 3. Baseline и базовые модели ---------------------
     print("\n[3/8] Baseline и базовые модели")
-    all_features = [c for c in df.columns if c not in ("Target", "dropout")]
-    features_a = [c for c in all_features if not c.startswith("Curricular units")]
-    features_b = all_features
-    print("Признаков в наборе А:", len(features_a), "| в наборе Б:", len(features_b))
-    sets = {"А": features_a, "Б": features_b}
-
+    # Baseline: средняя доля отчисленных по направлению (из обучающей выборки)
     rate_by_course = df.loc[train_idx].groupby("Course")["dropout"].mean()
     base_proba = test_df["Course"].map(rate_by_course).fillna(y_train.mean())
     base_row = {"Набор признаков": "-", "Модель": "Baseline (доля по направлению)"}
@@ -139,6 +168,7 @@ def compare_baseline_models(df, train_idx, test_idx, y_train, y_test, test_df,
             n_estimators=300, random_state=RANDOM_STATE),
         "Градиентный бустинг": GradientBoostingClassifier(random_state=RANDOM_STATE),
     }
+    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
 
     rows = [base_row]
     for set_name, feats in sets.items():
@@ -151,13 +181,9 @@ def compare_baseline_models(df, train_idx, test_idx, y_train, y_test, test_df,
     res_base = pd.DataFrame(rows).round(3)
     print(res_base.to_string(index=False))
     res_base.to_csv(path("results_baseline_models.csv"), index=False, encoding="utf-8-sig")
-    return sets, models, base_proba
 
-
-def cross_validation(df, train_idx, y_train, sets, models, path):
-    """Кросс-валидация базовых моделей (5 блоков)."""
+    # ------------------------- 4. Кросс-валидация -------------------------------
     print("\n[4/8] Кросс-валидация базовых моделей (5 блоков)")
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=RANDOM_STATE)
     cv_rows = []
     for set_name, feats in sets.items():
         for name, model in models.items():
@@ -171,13 +197,9 @@ def cross_validation(df, train_idx, y_train, sets, models, path):
     res_cv = pd.DataFrame(cv_rows)
     print(res_cv.to_string(index=False))
     res_cv.to_csv(path("results_cross_validation.csv"), index=False, encoding="utf-8-sig")
-    return cv
 
-
-def tune_hyperparameters(df, train_idx, y_train, test_idx, sets, cv, test_metrics, path):
-    """RandomizedSearchCV для набора Б + оценка подобранных моделей."""
+    # ------------------------- 5. Подбор гиперпараметров ------------------------
     print("\n[5/8] Подбор гиперпараметров (набор Б, градиентный бустинг), это самый долгий этап")
-    features_b = sets["Б"]
     rs = RandomizedSearchCV(
         GradientBoostingClassifier(random_state=RANDOM_STATE),
         {"n_estimators": randint(100, 500), "learning_rate": loguniform(0.01, 0.3),
@@ -185,9 +207,13 @@ def tune_hyperparameters(df, train_idx, y_train, test_idx, sets, cv, test_metric
         n_iter=N_ITER, cv=cv, scoring="roc_auc", random_state=RANDOM_STATE, n_jobs=-1)
     rs.fit(df.loc[train_idx, features_b], y_train)
     best_params_b = {k: (round(float(v), 5) if isinstance(v, (float, np.floating)) else int(v))
-                     for k, v in rs.best_params_.items()}
+                     for k, v in rs.best_params_.items()}  # приводим к обычным числам
     print("Лучшие параметры (набор Б):", best_params_b)
     print("ROC-AUC в кросс-валидации:", round(rs.best_score_, 3))
+    with open(path("hyperparams.txt"), "w", encoding="utf-8") as f:
+        f.write("Набор Б, градиентный бустинг: " + str(best_params_b) + "\n")
+        f.write("Набор А, градиентный бустинг: " + str(GB_A_PARAMS) + "\n")
+        f.write("Набор А, случайный лес: " + str(RF_A_PARAMS) + "\n")
 
     tuned = {
         ("А", "Градиентный бустинг (подобр.)"): GradientBoostingClassifier(
@@ -210,20 +236,18 @@ def tune_hyperparameters(df, train_idx, y_train, test_idx, sets, cv, test_metric
     res_tuned = pd.DataFrame(tuned_rows).round(3)
     print(res_tuned.to_string(index=False))
     res_tuned.to_csv(path("results_tuned_models.csv"), index=False, encoding="utf-8-sig")
-    return tuned, best_params_b
 
-
-def improve_model(df, train_idx, y_train, test_idx, sets, tuned, cv, test_metrics, path):
-    """Калибровка вероятностей + подбор порога по F1 на out-of-fold."""
+    # ------------------------- 6. Улучшение модели ------------------------------
     print("\n[6/8] Улучшение: калибровка вероятностей и подбор порога")
-    features_b = sets["Б"]
     best_model = clone(tuned[("Б", "Градиентный бустинг (подобр.)")])
     Xtr, Xte = df.loc[train_idx, features_b], df.loc[test_idx, features_b]
     best_model.fit(Xtr, y_train)
 
+    # Калибровка (изотоническая регрессия) приближает вероятности к реальным частотам
     cal_model = CalibratedClassifierCV(clone(best_model), method="isotonic", cv=5)
     cal_model.fit(Xtr, y_train)
 
+    # Порог по F1 подбираем на внеблочных предсказаниях обучающей выборки
     oof = cross_val_predict(clone(cal_model), Xtr, y_train, cv=cv,
                             method="predict_proba")[:, 1]
     thresholds = np.arange(0.2, 0.71, 0.01)
@@ -241,14 +265,10 @@ def improve_model(df, train_idx, y_train, test_idx, sets, tuned, cv, test_metric
     res_improve = pd.DataFrame(improve_rows).round(3)
     print(res_improve.to_string(index=False))
     res_improve.to_csv(path("results_improvement.csv"), index=False, encoding="utf-8-sig")
-    return best_model, cal_model, best_thr
 
-
-def forecast_by_course(test_df, y_test, cal_model, best_thr, base_proba, path):
-    """Таблица и график «факт vs прогноз» по направлениям."""
+    # ------------------------- 7. Прогноз по направлениям -----------------------
     print("\n[7/8] Прогноз количества отчисленных по направлениям (тестовая выборка)")
-    final_proba = cal_model.predict_proba(
-        test_df[[c for c in test_df.columns if c not in ("Target", "dropout")]])[:, 1]
+    final_proba = cal_model.predict_proba(Xte)[:, 1]
     final_pred = (final_proba >= best_thr).astype(int)
     by_course = pd.DataFrame({"course": test_df["Course"].values,
                               "Факт": y_test.values,
@@ -268,11 +288,8 @@ def forecast_by_course(test_df, y_test, cal_model, best_thr, base_proba, path):
     plt.tight_layout()
     plt.savefig(path("fig_forecast_by_course.png"), dpi=200)
     plt.close()
-    return final_proba, final_pred
 
-
-def plot_confusion_matrix(y_test, final_pred, path):
-    """Матрица ошибок на тестовой выборке."""
+    # ------------------------- 8. Рисунки и сохранение --------------------------
     print("\n[8/8] Рисунки и сохранение модели")
     ConfusionMatrixDisplay.from_predictions(
         y_test, final_pred, display_labels=["Не отчислен", "Отчислен"])
@@ -280,19 +297,12 @@ def plot_confusion_matrix(y_test, final_pred, path):
     plt.savefig(path("fig_confusion_matrix.png"), dpi=200)
     plt.close()
 
-
-def plot_roc_curve(y_test, final_proba, path):
-    """ROC-кривая на тестовой выборке."""
     RocCurveDisplay.from_predictions(y_test, final_proba)
     plt.title("ROC-кривая на тестовой выборке")
     plt.savefig(path("fig_roc.png"), dpi=200)
     plt.close()
 
-
-def plot_feature_importance(best_model, features_b, path):
-    """Топ-15 важных признаков."""
-    imp = pd.Series(best_model.feature_importances_,
-                    index=features_b).sort_values().tail(15)
+    imp = pd.Series(best_model.feature_importances_, index=features_b).sort_values().tail(15)
     imp.plot(kind="barh", figsize=(9, 6))
     plt.xlabel("Важность признака")
     plt.title("Важность признаков (топ-15)")
@@ -300,82 +310,12 @@ def plot_feature_importance(best_model, features_b, path):
     plt.savefig(path("fig_feature_importance.png"), dpi=200)
     plt.close()
 
-
-def save_model(cal_model, features_b, best_thr, path):
-    """Сохраняет модель с признаками и порогом в results/model.joblib."""
+    # Модель сохраняется вместе со списком признаков и порогом
     joblib.dump({"model": cal_model, "features": features_b, "threshold": best_thr},
                 path("model.joblib"))
     print("Модель сохранена:", path("model.joblib"))
     print("\nГОТОВО. Все файлы лежат в папке:", os.path.abspath(OUT_DIR))
 
 
-def save_hyperparameters(best_params_b, path):
-    """Текстовый отчёт с параметрами всех подобранных моделей."""
-    with open(path("hyperparams.txt"), "w", encoding="utf-8") as f:
-        f.write("Набор Б, градиентный бустинг: " + str(best_params_b) + "\n")
-        f.write("Набор А, градиентный бустинг: " + str(GB_A_PARAMS) + "\n")
-        f.write("Набор А, случайный лес: " + str(RF_A_PARAMS) + "\n")
-
-
-def main():
-    """Полный конвейер: загрузка, анализ, модели, улучшение, прогноз, сохранение."""
-    os.makedirs(OUT_DIR, exist_ok=True)
-    path = lambda name: os.path.join(OUT_DIR, name)
-
-    print("Версии библиотек (для requirements.txt):")
-    print("  pandas", pd.__version__, "| numpy", np.__version__,
-          "| scikit-learn", sklearn.__version__, "| matplotlib", matplotlib.__version__,
-          "| joblib", joblib.__version__)
-
-    print("\n[1/8] Загрузка данных и первичный анализ")
-    df = load_data()
-    df["dropout"] = (df["Target"] == "Dropout").astype(int)
-    analyze(df, path)
-
-    print("\n[2/8] Разбиение на обучающую и тестовую выборки")
-    (train_idx, test_idx, y_train, y_test,
-     test_df, course_mae, test_metrics) = split_and_helpers(df, path)
-
-    sets, models, base_proba = compare_baseline_models(
-        df, train_idx, test_idx, y_train, y_test, test_df, course_mae, test_metrics, path)
-
-    cv = cross_validation(df, train_idx, y_train, sets, models, path)
-
-    tuned, best_params_b = tune_hyperparameters(
-        df, train_idx, y_train, test_idx, sets, cv, test_metrics, path)
-
-    save_hyperparameters(best_params_b, path)
-
-    best_model, cal_model, best_thr = improve_model(
-        df, train_idx, y_train, test_idx, sets, tuned, cv, test_metrics, path)
-
-    final_proba, final_pred = forecast_by_course(
-        test_df, y_test, cal_model, best_thr, base_proba, path)
-
-    plot_confusion_matrix(y_test, final_pred, path)
-    plot_roc_curve(y_test, final_proba, path)
-    plot_feature_importance(best_model, sets["Б"], path)
-    save_model(cal_model, sets["Б"], best_thr, path)
-
-
 if __name__ == "__main__":
     main()
-
-
-# -----------------------------------------------------------------------------
-# Что сохраняется в results/:
-#   share_by_course.csv            — доля отчисленных по направлениям
-#   fig_dropout_by_course.png      — график доли отчисленных
-#   train_data.csv, test_data.csv  — обучающая и тестовая выборки
-#   results_baseline_models.csv    — сравнение базовых моделей
-#   results_cross_validation.csv   — кросс-валидация
-#   results_tuned_models.csv       — модели с подобранными параметрами
-#   results_improvement.csv        — эффект калибровки и порога
-#   forecast_by_course.csv         — прогноз по направлениям
-#   fig_forecast_by_course.png     — график «факт vs прогноз»
-#   fig_confusion_matrix.png       — матрица ошибок
-#   fig_roc.png                    — ROC-кривая
-#   fig_feature_importance.png     — важность признаков
-#   hyperparams.txt                — параметры подобранных моделей
-#   model.joblib                   — обученная модель (model + features + threshold)
-# -----------------------------------------------------------------------------
